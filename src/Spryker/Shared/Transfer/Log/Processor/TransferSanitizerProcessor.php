@@ -7,39 +7,27 @@
 
 namespace Spryker\Shared\Transfer\Log\Processor;
 
+use Spryker\Service\UtilSanitize\UtilSanitizeServiceInterface;
 use Spryker\Shared\Kernel\Transfer\TransferInterface;
-use Spryker\Shared\Log\Sanitizer\SanitizerInterface;
 
 class TransferSanitizerProcessor
 {
-    /**
-     * @var string
-     */
-    public const EXTRA = 'transfer';
+    public const string EXTRA = 'transfer';
+
+    public const string CONTEXT_KEY = 'transfer';
+
+    public const string RECORD_EXTRA = 'extra';
+
+    public const string RECORD_CONTEXT = 'context';
 
     /**
-     * @var string
+     * @param array<string> $sanitizeKeys
      */
-    public const CONTEXT_KEY = 'transfer';
-
-    /**
-     * @var string
-     */
-    public const RECORD_EXTRA = 'extra';
-
-    /**
-     * @var string
-     */
-    public const RECORD_CONTEXT = 'context';
-
-    /**
-     * @var \Spryker\Shared\Log\Sanitizer\SanitizerInterface
-     */
-    protected $sanitizer;
-
-    public function __construct(SanitizerInterface $sanitizer)
-    {
-        $this->sanitizer = $sanitizer;
+    public function __construct(
+        protected UtilSanitizeServiceInterface $utilSanitizeService,
+        protected array $sanitizeKeys,
+        protected string $sanitizedValue,
+    ) {
     }
 
     /**
@@ -56,7 +44,7 @@ class TransferSanitizerProcessor
 
         $contextData = $this->transferToArray($transfer);
         $contextData['class'] = get_class($transfer);
-        $sanitizedData = $this->sanitizer->sanitize($contextData);
+        $sanitizedData = $this->utilSanitizeService->sanitizeArray($contextData, $this->sanitizeKeys, $this->sanitizedValue);
 
         if (is_array($record)) {
             unset($record[static::RECORD_CONTEXT][static::CONTEXT_KEY]);

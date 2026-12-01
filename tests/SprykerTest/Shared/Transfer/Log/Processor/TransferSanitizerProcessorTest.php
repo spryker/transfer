@@ -8,7 +8,7 @@
 namespace SprykerTest\Shared\Transfer\Log\Processor;
 
 use Codeception\Test\Unit;
-use Spryker\Shared\Log\Sanitizer\Sanitizer;
+use Spryker\Service\UtilSanitize\UtilSanitizeService;
 use Spryker\Shared\Transfer\Log\Processor\TransferSanitizerProcessor;
 use SprykerTest\Shared\Transfer\Log\Processor\Fixtures\ComplexTransfer;
 
@@ -39,8 +39,7 @@ class TransferSanitizerProcessorTest extends Unit
             'foo',
             'string',
         ];
-        $sanitizer = new Sanitizer($filterFields, '***');
-        $processor = new TransferSanitizerProcessor($sanitizer);
+        $processor = new TransferSanitizerProcessor(new UtilSanitizeService(), $filterFields, '***');
         $result = $processor($record);
 
         $this->assertArrayHasKey('transfer', $result['extra']);
@@ -59,8 +58,7 @@ class TransferSanitizerProcessorTest extends Unit
     public function testIfContextDoesNotContainTransferDoNothing(): void
     {
         $record = ['message' => 'message', 'context' => ''];
-        $sanitizer = new Sanitizer([], '***');
-        $processor = new TransferSanitizerProcessor($sanitizer);
+        $processor = new TransferSanitizerProcessor(new UtilSanitizeService(), [], '***');
         $result = $processor($record);
 
         $this->assertSame($record, $result);
