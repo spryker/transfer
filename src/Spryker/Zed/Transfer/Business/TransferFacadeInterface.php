@@ -15,6 +15,9 @@ interface TransferFacadeInterface
      * Specification:
      * - Loads all *transfer.xml definitions
      * - Generates transfer objects
+     * - Writes a transfer file only when its content changed.
+     * - Removes the generated data transfer files that no definition produces any more.
+     * - Keeps the generated entity transfer files.
      *
      * @api
      *
@@ -85,6 +88,9 @@ interface TransferFacadeInterface
      * Specification:
      * - Loads all *schema.xml definitions
      * - Generates transfer objects
+     * - Writes a transfer file only when its content changed.
+     * - Removes the generated entity transfer files that no definition produces any more.
+     * - Keeps the generated data transfer files.
      *
      * @api
      *

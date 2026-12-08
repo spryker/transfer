@@ -28,11 +28,19 @@ abstract class AbstractTransferFileFinder implements GeneratedFileFinderInterfac
         $this->finder = $finder;
     }
 
-    public function findFiles(string $directoryPath): Finder
+    /**
+     * @param array<string> $excludedFileNames
+     */
+    public function findFiles(string $directoryPath, array $excludedFileNames = []): Finder
     {
+        $excludedFileNames = array_flip($excludedFileNames);
+
         $finder = clone $this->finder;
         $finder->in($directoryPath)
             ->depth(0)
+            ->filter(function (SplFileInfo $fileEntry) use ($excludedFileNames) {
+                return !isset($excludedFileNames[$fileEntry->getFilename()]);
+            })
             ->filter(function (SplFileInfo $fileEntry) {
                 return $this->filterTransferFileEntry($fileEntry);
             });

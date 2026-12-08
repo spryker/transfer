@@ -8,7 +8,9 @@
 namespace SprykerTest\Zed\Transfer\Business\Model\Generator;
 
 use Codeception\Test\Unit;
+use Exception;
 use ReflectionClass;
+use Spryker\Shared\Transfer\TransferConstants;
 use Spryker\Zed\Transfer\Business\Exception\TransferDefinitionMismatchException;
 use Spryker\Zed\Transfer\Business\Model\Generator\TransferDefinitionMerger;
 use Spryker\Zed\Transfer\TransferConfig;
@@ -108,6 +110,39 @@ class TransferDefinitionMergerTest extends Unit
         $merger = new TransferDefinitionMerger($transferConfig, $this->getMessengerMock());
 
         $merger->merge($transferDefinitions);
+    }
+
+    public function testMergeShouldThrowExceptionForDifferentDescriptionsWithDefaultMergeStrategy(): void
+    {
+        // Arrange
+        $merger = new TransferDefinitionMerger(
+            $this->createTransferConfigWithDescriptionMergeStrategy(TransferConstants::PROPERTY_DESCRIPTION_MERGE_STRATEGY_DEFAULT),
+            $this->getMessengerMock(),
+        );
+
+        // Expect
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessage('Value mismatch for "Transfer.propertyA" transfer property. Value1: "First"; Value2: "Second".');
+
+        // Act
+        $merger->merge($this->createTransferDefinitionsWithDescriptions('First', 'Second'));
+    }
+
+    public function testMergeShouldConcatDifferentDescriptionsWithConcatMergeStrategy(): void
+    {
+        // Arrange
+        $merger = new TransferDefinitionMerger(
+            $this->createTransferConfigWithDescriptionMergeStrategy(TransferConstants::PROPERTY_DESCRIPTION_MERGE_STRATEGY_CONCAT),
+            $this->getMessengerMock(),
+        );
+
+        // Act
+        $mergedTransferDefinitions = $merger->merge($this->createTransferDefinitionsWithDescriptions('First', 'Second'));
+
+        // Assert
+        $description = $mergedTransferDefinitions['Transfer']['property']['propertyA']['description'];
+        $this->assertStringStartsWith('First', $description);
+        $this->assertStringEndsWith('Second', $description);
     }
 
     public function testMergeShouldThrowExceptionWhenStrictModeMismatchIsNotTolerated(): void
@@ -463,6 +498,40 @@ class TransferDefinitionMergerTest extends Unit
     /**
      * @return \Symfony\Component\Console\Logger\ConsoleLogger|\PHPUnit\Framework\MockObject\MockObject
      */
+    protected function createTransferConfigWithDescriptionMergeStrategy(string $mergeStrategy): TransferConfig
+    {
+        $transferConfigMock = $this->getMockBuilder(TransferConfig::class)
+            ->onlyMethods(['getPropertyDescriptionMergeStrategy'])
+            ->getMock();
+        $transferConfigMock->method('getPropertyDescriptionMergeStrategy')->willReturn($mergeStrategy);
+
+        return $transferConfigMock;
+    }
+
+    /**
+     * @return array<array<string, mixed>>
+     */
+    protected function createTransferDefinitionsWithDescriptions(string $firstDescription, string $secondDescription): array
+    {
+        $transferDefinitions = [];
+
+        foreach ([$firstDescription, $secondDescription] as $description) {
+            $transferDefinitions[] = [
+                'name' => 'Transfer',
+                'entity-namespace' => null,
+                'property' => [
+                    [
+                        'name' => 'propertyA',
+                        'type' => 'string',
+                        'description' => $description,
+                    ],
+                ],
+            ];
+        }
+
+        return $transferDefinitions;
+    }
+
     protected function getMessengerMock(): ConsoleLogger
     {
         return $this->getMockBuilder(ConsoleLogger::class)->disableOriginalConstructor()->getMock();

@@ -8,6 +8,7 @@
 namespace Spryker\Zed\Transfer\Business\GeneratedFileFinder;
 
 use Symfony\Component\Finder\Finder;
+use Symfony\Component\Finder\SplFileInfo;
 
 class DirectoryFileFinder implements GeneratedFileFinderInterface
 {
@@ -21,12 +22,20 @@ class DirectoryFileFinder implements GeneratedFileFinderInterface
         $this->finder = $finder;
     }
 
-    public function findFiles(string $directoryPath): Finder
+    /**
+     * @param array<string> $excludedFileNames
+     */
+    public function findFiles(string $directoryPath, array $excludedFileNames = []): Finder
     {
+        $excludedFileNames = array_flip($excludedFileNames);
+
         $finder = clone $this->finder;
         $finder
             ->in($directoryPath)
-            ->depth(0);
+            ->depth(0)
+            ->filter(function (SplFileInfo $fileEntry) use ($excludedFileNames) {
+                return !isset($excludedFileNames[$fileEntry->getFilename()]);
+            });
 
         return $finder;
     }

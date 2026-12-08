@@ -38,11 +38,9 @@ class TransferGeneratorConsole extends Console
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $transferFacade = $this->getFacade();
-        $messenger = $this->getMessenger();
-
-        $transferFacade->deleteGeneratedDataTransferObjects();
-        $transferFacade->generateTransferObjects($messenger);
+        $this->getFacade()->generateTransferObjects(
+            $this->getFactory()->createGeneratorMessenger($output),
+        );
 
         return static::CODE_SUCCESS;
     }

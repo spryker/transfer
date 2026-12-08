@@ -248,8 +248,6 @@ class TransferDefinitionMerger implements MergerInterface
      * @param array<string, mixed> $propertyToMerge
      * @param string $transferName
      *
-     * @throws \Exception
-     *
      * @return array<string, mixed>
      */
     protected function mergeProperties(array $property, array $propertyToMerge, $transferName): array
@@ -272,35 +270,51 @@ class TransferDefinitionMerger implements MergerInterface
                     $property[$propertyName] = $this->mergeDeprecatedAttributes($property[$propertyName], $propertyValue);
 
                     break;
-                case 'description': // phpcs:ignore
+                case 'description':
                     if (!$this->isDefaultMergeStrategy()) {
                         $property[$propertyName] = $this->mergePropertyDescription($property[$propertyName], $propertyValue, $property['name'], $transferName);
 
                         break;
                     }
-                default:
-                    if (
-                        $this->transferConfig->isProjectTransferOverrideActive() &&
-                        in_array($propertyName, $this->transferConfig->getTransferPropertyAttributesAvailableForProjectOverride())
-                    ) {
-                        break;
-                    }
 
-                    if ($propertyValue !== $property[$propertyName]) {
-                        throw new Exception(sprintf(
-                            static::ERROR_MESSAGE_PROPERTY_ATTRIBUTES_NOT_IDENTICAL,
-                            $transferName,
-                            $property['name'],
-                            $property[$propertyName],
-                            $propertyValue,
-                        ));
-                    }
+                    $this->assertPropertyAttributeIsIdentical($property, $propertyName, $propertyValue, $transferName);
+
+                    break;
+                default:
+                    $this->assertPropertyAttributeIsIdentical($property, $propertyName, $propertyValue, $transferName);
 
                     break;
             }
         }
 
         return $property;
+    }
+
+    /**
+     * @param array<string, mixed> $property
+     *
+     * @throws \Exception
+     */
+    protected function assertPropertyAttributeIsIdentical(array $property, string $propertyName, mixed $propertyValue, string $transferName): void
+    {
+        if (
+            $this->transferConfig->isProjectTransferOverrideActive() &&
+            in_array($propertyName, $this->transferConfig->getTransferPropertyAttributesAvailableForProjectOverride())
+        ) {
+            return;
+        }
+
+        if ($propertyValue === $property[$propertyName]) {
+            return;
+        }
+
+        throw new Exception(sprintf(
+            static::ERROR_MESSAGE_PROPERTY_ATTRIBUTES_NOT_IDENTICAL,
+            $transferName,
+            $property['name'],
+            $property[$propertyName],
+            $propertyValue,
+        ));
     }
 
     /**

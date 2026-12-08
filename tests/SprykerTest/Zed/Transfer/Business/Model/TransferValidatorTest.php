@@ -9,6 +9,7 @@ namespace SprykerTest\Zed\Transfer\Business\Model;
 
 use Codeception\Stub;
 use Codeception\Test\Unit;
+use Psr\Log\LoggerInterface;
 use Spryker\Service\UtilEncoding\UtilEncodingService;
 use Spryker\Zed\Transfer\Business\Model\Generator\TransferDefinitionFinder;
 use Spryker\Zed\Transfer\Business\Model\TransferValidator;
@@ -95,6 +96,89 @@ class TransferValidatorTest extends Unit
         $result = $transferValidator->validate($options);
 
         $this->assertFalse($result);
+    }
+
+    public function testValidateReportsInvalidPropertyType(): void
+    {
+        // Arrange
+        $warnings = [];
+        $transferValidator = $this->createTransferValidator('Shared/PropertyValidation/InvalidType/Transfer/', $warnings);
+
+        // Act
+        $isValid = $transferValidator->validate(['bundle' => null, 'verbose' => true]);
+
+        // Assert
+        $this->assertFalse($isValid);
+        $this->assertSame(['Test.PropertyValidation.name: unknownType is an invalid simple type'], $warnings);
+    }
+
+    public function testValidateReportsDuplicateSingularNamesOfValidProperties(): void
+    {
+        // Arrange
+        $warnings = [];
+        $transferValidator = $this->createTransferValidator('Shared/PropertyValidation/DuplicateSingular/Transfer/', $warnings);
+
+        // Act
+        $isValid = $transferValidator->validate(['bundle' => null, 'verbose' => true]);
+
+        // Assert
+        $this->assertFalse($isValid);
+        $this->assertSame(['Test.PropertyValidation: has same singular name used for different properties'], $warnings);
+    }
+
+    public function testValidateIgnoresSingularNameOfInvalidPropertyInDuplicateCheck(): void
+    {
+        // Arrange
+        $warnings = [];
+        $transferValidator = $this->createTransferValidator('Shared/PropertyValidation/InvalidPropertySingular/Transfer/', $warnings);
+
+        // Act
+        $isValid = $transferValidator->validate(['bundle' => null, 'verbose' => true]);
+
+        // Assert
+        $this->assertFalse($isValid);
+        $this->assertSame(['Test.PropertyValidation.otherItem: unknownType is an invalid simple type'], $warnings);
+    }
+
+    public function testValidateReportsInvalidPropertyNameWhenCaseIsValidated(): void
+    {
+        // Arrange
+        $warnings = [];
+        $transferConfigMock = $this->getMockBuilder(TransferConfig::class)->onlyMethods(['isCaseValidated'])->getMock();
+        $transferConfigMock->method('isCaseValidated')->willReturn(true);
+        $transferValidator = $this->createTransferValidator(
+            'Shared/PropertyValidation/InvalidPropertyName/Transfer/',
+            $warnings,
+            $transferConfigMock,
+        );
+
+        // Act
+        $isValid = $transferValidator->validate(['bundle' => null, 'verbose' => true]);
+
+        // Assert
+        $this->assertFalse($isValid);
+        $this->assertSame(['Test.PropertyValidation.Invalid_name is an invalid property name'], $warnings);
+    }
+
+    /**
+     * @param array<string> $warnings
+     */
+    protected function createTransferValidator(string $sourceDirectory, array &$warnings, ?TransferConfig $transferConfig = null): TransferValidator
+    {
+        $messengerMock = $this->createMock(LoggerInterface::class);
+        $messengerMock
+            ->method('warning')
+            ->willReturnCallback(function (string $message) use (&$warnings): void {
+                $warnings[] = $message;
+            });
+
+        return new TransferValidator(
+            $messengerMock,
+            $this->getDefinitionFinder([codecept_data_dir($sourceDirectory)]),
+            $transferConfig ?? new TransferConfig(),
+            $this->getXmlValidatorMock(),
+            new UtilEncodingService(),
+        );
     }
 
     protected function getDefinitionFinder(array $sourceDirectories): TransferDefinitionFinder

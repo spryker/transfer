@@ -127,6 +127,34 @@ class TransferFacadeTest extends Unit
         ));
     }
 
+    public function testGenerateTransferObjectsKeepsEntityTransfers(): void
+    {
+        // Arrange
+        $this->generateTransfers();
+
+        // Act
+        $this->generateDataTransfers();
+
+        // Assert
+        $transferDestinationDirectory = $this->tester->getTransferDestinationDir();
+        $this->assertTrue($this->tester->isDataTransfersExist($transferDestinationDirectory));
+        $this->assertTrue($this->tester->isEntityTransfersExist($transferDestinationDirectory));
+    }
+
+    public function testGenerateEntityTransferObjectsKeepsDataTransfers(): void
+    {
+        // Arrange
+        $this->generateTransfers();
+
+        // Act
+        $this->generateEntityTransfers();
+
+        // Assert
+        $transferDestinationDirectory = $this->tester->getTransferDestinationDir();
+        $this->assertTrue($this->tester->isDataTransfersExist($transferDestinationDirectory));
+        $this->assertTrue($this->tester->isEntityTransfersExist($transferDestinationDirectory));
+    }
+
     protected function generateTransfers(): void
     {
         $this->generateDataTransfers();

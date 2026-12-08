@@ -8,9 +8,11 @@
 namespace SprykerTest\Zed\Transfer\Business\Model;
 
 use Codeception\Test\Unit;
+use Spryker\Zed\Transfer\Business\GeneratedFileFinder\DirectoryFileFinder;
 use Spryker\Zed\Transfer\Business\GeneratedFileFinder\GeneratedFileFinderInterface;
 use Spryker\Zed\Transfer\Business\Model\GeneratedTransferDirectory;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Finder\Finder;
 
 /**
  * Auto-generated group annotations
@@ -43,6 +45,73 @@ class GeneratedTransferDirectoryTest extends Unit
 
         $generatedDirectory = new GeneratedTransferDirectory('/foo/bar/baz', $fileSystemMock, $finderMock);
         $generatedDirectory->clear();
+    }
+
+    public function testRemoveFilesExceptRemovesOnlyFilesNotInKeepList(): void
+    {
+        // Arrange
+        $directoryPath = $this->createDirectoryWithFiles(['KeptTransfer.php', 'StaleTransfer.php']);
+        $generatedDirectory = new GeneratedTransferDirectory(
+            $directoryPath,
+            new Filesystem(),
+            new DirectoryFileFinder(new Finder()),
+        );
+
+        // Act
+        $removedFileNames = $generatedDirectory->removeFilesExcept(['KeptTransfer.php']);
+
+        // Assert
+        $this->assertSame(['StaleTransfer.php'], $removedFileNames);
+        $this->assertFileExists($directoryPath . 'KeptTransfer.php');
+        $this->assertFileDoesNotExist($directoryPath . 'StaleTransfer.php');
+    }
+
+    public function testRemoveFilesExceptReturnsEmptyListForNonExistingDirectory(): void
+    {
+        // Arrange
+        $fileSystemMock = $this->getFileSystemMock();
+        $fileSystemMock->method('exists')->willReturn(false);
+        $fileSystemMock->expects($this->never())->method('remove');
+
+        $finderMock = $this->createGeneratedFileFinderMock();
+        $finderMock->expects($this->never())->method('findFiles');
+
+        $generatedDirectory = new GeneratedTransferDirectory('/foo/bar/baz', $fileSystemMock, $finderMock);
+
+        // Act
+        $removedFileNames = $generatedDirectory->removeFilesExcept([]);
+
+        // Assert
+        $this->assertSame([], $removedFileNames);
+    }
+
+    protected function tearDown(): void
+    {
+        $directoryPath = $this->getFixtureDirectory();
+        if (is_dir($directoryPath)) {
+            (new Filesystem())->remove($directoryPath);
+        }
+    }
+
+    /**
+     * @param array<string> $fileNames
+     */
+    protected function createDirectoryWithFiles(array $fileNames): string
+    {
+        $directoryPath = $this->getFixtureDirectory();
+        $fileSystem = new Filesystem();
+        $fileSystem->mkdir($directoryPath);
+
+        foreach ($fileNames as $fileName) {
+            $fileSystem->dumpFile($directoryPath . $fileName, '<?php');
+        }
+
+        return $directoryPath;
+    }
+
+    protected function getFixtureDirectory(): string
+    {
+        return codecept_output_dir('GeneratedTransferDirectoryTest/');
     }
 
     /**

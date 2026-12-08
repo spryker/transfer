@@ -57,6 +57,7 @@ class TransferBusinessFactory extends AbstractBusinessFactory
             $messenger,
             $this->createClassGenerator(),
             $this->createTransferDefinitionBuilder(),
+            $this->createDataTransferGeneratedDirectory(),
         );
     }
 
@@ -71,11 +72,12 @@ class TransferBusinessFactory extends AbstractBusinessFactory
             $messenger,
             $this->createClassGenerator(),
             $this->createEntityTransferDefinitionBuilder(),
+            $this->createEntityTransferGeneratedDirectory(),
         );
     }
 
     /**
-     * @return \Spryker\Zed\Transfer\Business\Model\Generator\GeneratorInterface
+     * @return \Spryker\Zed\Transfer\Business\Generator\ClassFileGeneratorInterface
      */
     protected function createClassGenerator()
     {

@@ -154,69 +154,12 @@ class TransferValidator implements TransferValidatorInterface
 
             $singulars = [];
             foreach ($transfer['property'] as $property) {
-                $type = $property['type'];
-
-                if ($this->isArrayType($type) && !$this->isValidArrayType($type)) {
+                if (!$this->validateProperty($module, $transfer['name'], $property)) {
                     $isValid = false;
-                    $this->messenger->warning(sprintf(
-                        '%s.%s.%s: %s is an invalid array type',
-                        $module,
-                        $transfer['name'],
-                        $property['name'],
-                        $type,
-                    ));
 
                     continue;
                 }
 
-                if (!$this->isValidSimpleType($type)) {
-                    $isValid = false;
-                    $this->messenger->warning(sprintf(
-                        '%s.%s.%s: %s is an invalid simple type',
-                        $module,
-                        $transfer['name'],
-                        $property['name'],
-                        $type,
-                    ));
-
-                    continue;
-                }
-
-                if ($this->isSingularRequired($type) && !$this->hasSingularName($property)) {
-                    $isValid = false;
-                    $this->messenger->warning(sprintf(
-                        '%s.%s.%s is a collection but does not have a singular name defined.',
-                        $module,
-                        $transfer['name'],
-                        $property['name'],
-                    ));
-
-                    continue;
-                }
-
-                if ($this->transferConfig->isCaseValidated() && !$this->isValidPropertyName($property['name'])) {
-                    $isValid = false;
-                    $this->messenger->warning(sprintf(
-                        '%s.%s.%s is an invalid property name',
-                        $module,
-                        $transfer['name'],
-                        $property['name'],
-                    ));
-
-                    continue;
-                }
-                if ($this->transferConfig->isCaseValidated() && !$this->hasValidSingularName($property)) {
-                    $isValid = false;
-                    $this->messenger->warning(sprintf(
-                        '%s.%s.%s: %s is an invalid singular name',
-                        $module,
-                        $transfer['name'],
-                        $property['name'],
-                        $property['singular'],
-                    ));
-
-                    continue;
-                }
                 if ($this->hasSingularName($property)) {
                     $singulars[] = $property['singular'];
                 }
@@ -235,6 +178,86 @@ class TransferValidator implements TransferValidatorInterface
         }
 
         return $isValid;
+    }
+
+    /**
+     * @param array<string, mixed> $property
+     */
+    protected function validateProperty(string $module, string $transferName, array $property): bool
+    {
+        $type = $property['type'];
+
+        if ($this->isArrayType($type) && !$this->isValidArrayType($type)) {
+            $this->messenger->warning(sprintf(
+                '%s.%s.%s: %s is an invalid array type',
+                $module,
+                $transferName,
+                $property['name'],
+                $type,
+            ));
+
+            return false;
+        }
+
+        if (!$this->isValidSimpleType($type)) {
+            $this->messenger->warning(sprintf(
+                '%s.%s.%s: %s is an invalid simple type',
+                $module,
+                $transferName,
+                $property['name'],
+                $type,
+            ));
+
+            return false;
+        }
+
+        if ($this->isSingularRequired($type) && !$this->hasSingularName($property)) {
+            $this->messenger->warning(sprintf(
+                '%s.%s.%s is a collection but does not have a singular name defined.',
+                $module,
+                $transferName,
+                $property['name'],
+            ));
+
+            return false;
+        }
+
+        return $this->validatePropertyNameCase($module, $transferName, $property);
+    }
+
+    /**
+     * @param array<string, mixed> $property
+     */
+    protected function validatePropertyNameCase(string $module, string $transferName, array $property): bool
+    {
+        if (!$this->transferConfig->isCaseValidated()) {
+            return true;
+        }
+
+        if (!$this->isValidPropertyName($property['name'])) {
+            $this->messenger->warning(sprintf(
+                '%s.%s.%s is an invalid property name',
+                $module,
+                $transferName,
+                $property['name'],
+            ));
+
+            return false;
+        }
+
+        if (!$this->hasValidSingularName($property)) {
+            $this->messenger->warning(sprintf(
+                '%s.%s.%s: %s is an invalid singular name',
+                $module,
+                $transferName,
+                $property['name'],
+                $property['singular'],
+            ));
+
+            return false;
+        }
+
+        return true;
     }
 
     /**

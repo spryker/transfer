@@ -9,10 +9,12 @@ namespace Spryker\Zed\Transfer\Business\Model\Generator;
 
 use RuntimeException;
 use Spryker\Shared\Kernel\Transfer\AbstractAttributesTransfer;
+use Spryker\Zed\Transfer\Business\Generator\ClassFileGeneratorInterface;
+use Spryker\Zed\Transfer\Business\Generator\GeneratedClassFile;
 use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
 
-class ClassGenerator implements GeneratorInterface
+class ClassGenerator implements ClassFileGeneratorInterface
 {
     /**
      * @var string
@@ -61,6 +63,14 @@ class ClassGenerator implements GeneratorInterface
      */
     public function generate(DefinitionInterface $definition): string
     {
+        return $this->generateClassFile($definition)->getFileName();
+    }
+
+    /**
+     * @param \Spryker\Zed\Transfer\Business\Model\Generator\ClassDefinitionInterface $definition
+     */
+    public function generateClassFile(DefinitionInterface $definition): GeneratedClassFile
+    {
         $twigContext = $this->getTwigContext($definition);
 
         $fileName = $definition->getName() . '.php';
@@ -71,9 +81,30 @@ class ClassGenerator implements GeneratorInterface
             mkdir($this->targetDirectory, 0775, true);
         }
 
-        file_put_contents($this->targetDirectory . $fileName, $fileContent);
+        $filePath = $this->targetDirectory . $fileName;
 
-        return $fileName;
+        if (!is_file($filePath)) {
+            file_put_contents($filePath, $fileContent);
+
+            return new GeneratedClassFile($fileName, GeneratedClassFile::STATUS_CREATED);
+        }
+
+        if ($this->isFileContentUpToDate($filePath, $fileContent)) {
+            return new GeneratedClassFile($fileName, GeneratedClassFile::STATUS_UNCHANGED);
+        }
+
+        file_put_contents($filePath, $fileContent);
+
+        return new GeneratedClassFile($fileName, GeneratedClassFile::STATUS_UPDATED);
+    }
+
+    protected function isFileContentUpToDate(string $filePath, string $fileContent): bool
+    {
+        if (!is_file($filePath) || filesize($filePath) !== strlen($fileContent)) {
+            return false;
+        }
+
+        return file_get_contents($filePath) === $fileContent;
     }
 
     public function getPropertiesSegregatedByType(ClassDefinitionInterface $definition): array

@@ -49,4 +49,26 @@ class GeneratedTransferDirectory implements GeneratedTransferDirectoryInterface
             $this->fileFinder->findFiles($this->directoryPath),
         );
     }
+
+    /**
+     * @param array<string> $fileNamesToKeep
+     *
+     * @return array<string>
+     */
+    public function removeFilesExcept(array $fileNamesToKeep): array
+    {
+        if (!$this->fileSystem->exists($this->directoryPath)) {
+            return [];
+        }
+
+        $filePathsToRemove = [];
+
+        foreach ($this->fileFinder->findFiles($this->directoryPath, $fileNamesToKeep) as $fileInfo) {
+            $filePathsToRemove[$fileInfo->getFilename()] = $fileInfo->getPathname();
+        }
+
+        $this->fileSystem->remove($filePathsToRemove);
+
+        return array_keys($filePathsToRemove);
+    }
 }

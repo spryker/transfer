@@ -11,5 +11,8 @@ use Symfony\Component\Finder\Finder;
 
 interface GeneratedFileFinderInterface
 {
-    public function findFiles(string $directoryPath): Finder;
+    /**
+     * @param array<string> $excludedFileNames File names to skip before any other check.
+     */
+    public function findFiles(string $directoryPath, array $excludedFileNames = []): Finder;
 }

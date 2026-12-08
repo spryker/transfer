@@ -8,18 +8,22 @@
 namespace SprykerTest\Zed\Transfer\Business\Model;
 
 use Codeception\Test\Unit;
+use Psr\Log\AbstractLogger;
+use Psr\Log\LogLevel;
 use Spryker\Service\UtilEncoding\UtilEncodingService;
+use Spryker\Zed\Transfer\Business\Generator\ClassFileGeneratorInterface;
+use Spryker\Zed\Transfer\Business\Model\GeneratedTransferDirectoryInterface;
 use Spryker\Zed\Transfer\Business\Model\Generator\ClassDefinition;
 use Spryker\Zed\Transfer\Business\Model\Generator\ClassGenerator;
 use Spryker\Zed\Transfer\Business\Model\Generator\DefinitionBuilderInterface;
 use Spryker\Zed\Transfer\Business\Model\Generator\DefinitionNormalizer;
-use Spryker\Zed\Transfer\Business\Model\Generator\GeneratorInterface;
 use Spryker\Zed\Transfer\Business\Model\Generator\TransferDefinitionBuilder;
 use Spryker\Zed\Transfer\Business\Model\Generator\TransferDefinitionFinder;
 use Spryker\Zed\Transfer\Business\Model\Generator\TransferDefinitionLoader;
 use Spryker\Zed\Transfer\Business\Model\Generator\TransferDefinitionMerger;
 use Spryker\Zed\Transfer\Business\Model\TransferGenerator;
 use Spryker\Zed\Transfer\TransferConfig;
+use Stringable;
 use Symfony\Component\Console\Logger\ConsoleLogger;
 use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -56,6 +60,99 @@ class TransferGeneratorTest extends Unit
         $this->assertSame(
             file_get_contents(codecept_data_dir('test_files/expected.transfer.php')),
             file_get_contents($this->getTargetDirectory() . 'CatFaceTransfer.php'),
+        );
+    }
+
+    public function testExecuteRemovesStaleFilesExceptGeneratedOnes(): void
+    {
+        // Arrange
+        $sourceDirectories = [
+            codecept_data_dir('Project/Test/Transfer/'),
+            codecept_data_dir('Vendor/Test2/Transfer/'),
+        ];
+        $definitionBuilder = $this->getTransferDefinitionBuilder($sourceDirectories, $this->getTransferConfigMock());
+
+        $generatedTransferDirectoryMock = $this->createMock(GeneratedTransferDirectoryInterface::class);
+        $generatedTransferDirectoryMock
+            ->expects($this->once())
+            ->method('removeFilesExcept')
+            ->with($this->callback(function (array $fileNamesToKeep): bool {
+                sort($fileNamesToKeep);
+
+                return $fileNamesToKeep === ['AnEmptyOneTransfer.php', 'FooBarTransfer.php'];
+            }))
+            ->willReturn(['StaleTransfer.php']);
+
+        $transferGenerator = new TransferGenerator(
+            $this->getMessenger(),
+            $this->getClassGenerator(),
+            $definitionBuilder,
+            $generatedTransferDirectoryMock,
+        );
+
+        // Act
+        $transferGenerator->execute();
+
+        // Assert
+        $this->assertFileExists($this->getTargetDirectory() . 'FooBarTransfer.php');
+        $this->assertFileExists($this->getTargetDirectory() . 'AnEmptyOneTransfer.php');
+    }
+
+    public function testExecuteLogsUpToDateFilesAndSummaryWhenNothingChanged(): void
+    {
+        // Arrange
+        $definitionBuilder = $this->getTransferDefinitionBuilder($this->getMergedSourceDirectories(), $this->getTransferConfigMock());
+        (new TransferGenerator($this->getMessenger(), $this->getClassGenerator(), $definitionBuilder))->execute();
+
+        $recordingLogger = $this->createRecordingLogger();
+        $transferGenerator = new TransferGenerator($recordingLogger, $this->getClassGenerator(), $definitionBuilder);
+
+        // Act
+        $transferGenerator->execute();
+
+        // Assert
+        $this->assertSame([], $recordingLogger->getMessages(LogLevel::INFO));
+        $this->assertSame([
+            '<info>FooBarTransfer.php</info> is up to date',
+            '<info>AnEmptyOneTransfer.php</info> is up to date',
+        ], $recordingLogger->getMessages(LogLevel::DEBUG));
+        $this->assertSame(
+            ['Transfer files: 0 created, 0 updated, 0 removed, 2 up to date.'],
+            $recordingLogger->getMessages(LogLevel::NOTICE),
+        );
+    }
+
+    public function testExecuteLogsCreatedUpdatedAndRemovedFilesWithSummary(): void
+    {
+        // Arrange
+        $definitionBuilder = $this->getTransferDefinitionBuilder($this->getMergedSourceDirectories(), $this->getTransferConfigMock());
+        (new TransferGenerator($this->getMessenger(), $this->getClassGenerator(), $definitionBuilder))->execute();
+        unlink($this->getTargetDirectory() . 'AnEmptyOneTransfer.php');
+        file_put_contents($this->getTargetDirectory() . 'FooBarTransfer.php', 'outdated content');
+
+        $generatedTransferDirectoryMock = $this->createMock(GeneratedTransferDirectoryInterface::class);
+        $generatedTransferDirectoryMock->method('removeFilesExcept')->willReturn(['StaleTransfer.php']);
+
+        $recordingLogger = $this->createRecordingLogger();
+        $transferGenerator = new TransferGenerator(
+            $recordingLogger,
+            $this->getClassGenerator(),
+            $definitionBuilder,
+            $generatedTransferDirectoryMock,
+        );
+
+        // Act
+        $transferGenerator->execute();
+
+        // Assert
+        $this->assertSame([
+            '<info>FooBarTransfer.php</info> was updated',
+            '<info>AnEmptyOneTransfer.php</info> was created',
+            '<info>StaleTransfer.php</info> was removed',
+        ], $recordingLogger->getMessages(LogLevel::INFO));
+        $this->assertSame(
+            ['Transfer files: 1 created, 1 updated, 1 removed, 0 up to date.'],
+            $recordingLogger->getMessages(LogLevel::NOTICE),
         );
     }
 
@@ -265,6 +362,45 @@ class TransferGeneratorTest extends Unit
         );
     }
 
+    /**
+     * @return array<string>
+     */
+    protected function getMergedSourceDirectories(): array
+    {
+        return [
+            codecept_data_dir('Project/Test/Transfer/'),
+            codecept_data_dir('Vendor/Test2/Transfer/'),
+        ];
+    }
+
+    protected function createRecordingLogger(): AbstractLogger
+    {
+        return new class extends AbstractLogger {
+            /**
+             * @var array<string, array<string>>
+             */
+            protected array $messagesByLevel = [];
+
+            /**
+             * @param mixed $level
+             * @param \Stringable|string $message
+             * @param array<mixed> $context
+             */
+            public function log($level, Stringable|string $message, array $context = []): void
+            {
+                $this->messagesByLevel[$level][] = (string)$message;
+            }
+
+            /**
+             * @return array<string>
+             */
+            public function getMessages(string $level): array
+            {
+                return $this->messagesByLevel[$level] ?? [];
+            }
+        };
+    }
+
     protected function getTargetDirectory(): string
     {
         return codecept_output_dir();
@@ -277,7 +413,7 @@ class TransferGeneratorTest extends Unit
         return $messenger;
     }
 
-    protected function getClassGenerator(): GeneratorInterface
+    protected function getClassGenerator(): ClassFileGeneratorInterface
     {
         $targetDirectory = $this->getTargetDirectory();
 
